@@ -18,6 +18,8 @@ export async function getQueue(
   payload: getQueuePayload
 ): Promise<BikeTagApiResponse<Tag[]>> {
   const { game, reindex, resize, cached, region } = payload
+  // AWS queue repair can target individual storage objects without widening the shared payload API.
+  const resizeKeys = (payload as getQueuePayload & { resizeKeys?: string[] }).resizeKeys
   const bucket = getAwsBucketName(game)
   const folder = 'queue'
 
@@ -76,14 +78,18 @@ export async function getQueue(
           for (const type of types) {
             const url =
               type === 'mystery' ? tag.mysteryImageUrl! : tag.foundImageUrl!
-            const filename = url.split('/').pop() || ''
+            const imageKey = decodeURIComponent(new URL(url).pathname.slice(1))
+            if (resizeKeys?.length && !resizeKeys.includes(imageKey)) continue
+
+            const filename = imageKey.split('/').pop() || ''
             const base = filename.replace(/\.(webp|jpg|jpeg|png)$/i, '')
 
+            const hasWebpOriginal = files.includes(`${folder}/${base}.webp`)
             const hasVariants =
               files.includes(`${folder}/${base}_medium.webp`) &&
               files.includes(`${folder}/${base}_small.webp`)
 
-            if (!hasVariants) {
+            if (!hasWebpOriginal || !hasVariants) {
               logVerbose(
                 `Resizing ${type} image for tag #${tag.tagnumber} (${base})`
               )
