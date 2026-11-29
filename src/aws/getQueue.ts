@@ -18,6 +18,7 @@ export async function getQueue(
   payload: getQueuePayload
 ): Promise<BikeTagApiResponse<Tag[]>> {
   const { game, reindex, resize, cached, region } = payload
+  // AWS queue repair can target individual storage objects without widening the shared payload API.
   const resizeKeys = (payload as getQueuePayload & { resizeKeys?: string[] }).resizeKeys
   const bucket = getAwsBucketName(game)
   const folder = 'queue'
