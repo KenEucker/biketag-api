@@ -198,11 +198,24 @@ export const collectQueueImageMetaList = async (
   })
 
   const metaList: S3ImageMeta[] = []
+  const webpPrimaryBases = new Set(
+    list
+      .map((obj) => obj.Key)
+      .filter(
+        (key): key is string =>
+          !!key && /\.webp$/i.test(key) && !/_medium\.webp$|_small\.webp$/i.test(key)
+      )
+      .map((key) => key.replace(/\.webp$/i, ''))
+  )
 
   for (const obj of list) {
     const key = obj.Key
     if (!key) continue
     if (/_medium\.webp$|_small\.webp$/i.test(key)) continue
+    // Queue repair creates WebP beside the original JPG. They are one logical upload;
+    // prefer the repaired WebP so reindexing does not count both as separate images.
+    const filenameBase = key.replace(/\.(webp|jpe?g|png)$/i, '')
+    if (!/\.webp$/i.test(key) && webpPrimaryBases.has(filenameBase)) continue
 
     const match = key.match(
       new RegExp(
