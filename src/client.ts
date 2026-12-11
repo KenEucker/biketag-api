@@ -404,15 +404,23 @@ export class BikeTagClient {
       return AvailableApis.sanity
     }
 
-    // A game's storage setting only selects a direct provider when its
-    // credentials initialized the matching client.
     const provider = this.gameContext?.imageSource
-    if (provider === AvailableApis.aws && this.awsClient &&
-        (!method || !!awsApi[method])) {
+    // Browser uploads use the BikeTag signed-URL endpoint and do not need
+    // local AWS credentials or an initialized S3 client.
+    const canUploadToAwsFromBrowser =
+      method === 'uploadTagImage' && typeof window !== 'undefined'
+    if (
+      provider === AvailableApis.aws &&
+      (this.awsClient || canUploadToAwsFromBrowser) &&
+      (!method || !!awsApi[method])
+    ) {
       return AvailableApis.aws
     }
-    if (provider === AvailableApis.imgur && this.imgurClient &&
-        (!method || !!imgurApi[method])) {
+    if (
+      provider === AvailableApis.imgur &&
+      this.imgurClient &&
+      (!method || !!imgurApi[method])
+    ) {
       return AvailableApis.imgur
     }
 
