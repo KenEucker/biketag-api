@@ -21,11 +21,14 @@ const decodeJwtPayload = (token: string): any => {
   }
 }
 
-const isJwtExpired = (token: string): boolean => {
+// These are cache consistency checks. Only the server can verify the JWT.
+export const isUsableToken = (token: string, playerId?: string): boolean => {
   const payload = decodeJwtPayload(token)
-  if (!payload || !payload.exp) return true // Treat malformed as expired
-  const now = Math.floor(Date.now() / 1000)
-  return payload.exp <= now
+  return (
+    typeof payload?.exp === 'number' &&
+    payload.exp > Math.floor(Date.now() / 1000) &&
+    (playerId === undefined || payload.p_id === playerId)
+  )
 }
 
 export async function getAuthorizationHeader(
@@ -35,7 +38,7 @@ export async function getAuthorizationHeader(
   const token = config.biketag?.clientToken
   const clientKey = config.biketag?.clientKey
 
-  if (token && !isJwtExpired(token)) {
+  if (token && isUsableToken(token, config.biketag?.clientPlayerId)) {
     return `JWT ${token}`
   }
 
@@ -53,7 +56,12 @@ export const retrieveBiketagJwt = async (
   clientAssertionOverride?: string,
   clientPlayerId?: string
 ): Promise<string> => {
+  if (clientPlayerId !== undefined) {
+    if (!clientPlayerId.trim()) throw new Error('Missing BikeTag player ID')
+    client.config({ biketag: { clientPlayerId } })
+  }
   const config = client.config()
+  const playerId = config.biketag?.clientPlayerId
 
   const rawHost =
     typeof window !== 'undefined'
@@ -74,12 +82,9 @@ export const retrieveBiketagJwt = async (
 
   const clientAssertion = clientAssertionOverride || config.biketag?.clientKey
   const previousToken = config.biketag?.clientToken
-  const previousPlayer = previousToken && decodeJwtPayload(previousToken)?.p_id
 
   const authorizePayload = {
-    p_id:
-      clientPlayerId ??
-      (typeof previousPlayer === 'string' ? previousPlayer : undefined),
+    p_id: playerId,
     client_id: origin,
     client_assertion: clientAssertion,
     grant_type: 'biketag_origin_assertion',
@@ -97,44 +102,22 @@ export const retrieveBiketagJwt = async (
   }
 
   const clientToken = response.data
+  const current = client.config().biketag
+  if (current?.clientPlayerId !== playerId) {
+    throw new Error('BikeTag player changed during authorization')
+  }
+  if (playerId !== undefined && !isUsableToken(clientToken, playerId)) {
+    throw new Error('BikeTag credential does not match the active player')
+  }
 
-  // A background renewal can finish after an explicit player login.
-  if (
-    clientPlayerId !== undefined ||
-    client.config().biketag?.clientToken === previousToken
-  ) {
+  if (clientPlayerId !== undefined || current?.clientToken === previousToken) {
     client.config({ biketag: { clientToken } })
   }
 
   return clientToken
 }
 
-/**
- * getClaims
- *
- * Purpose:
- * -----------
- * Given an `authorization` token, this function passively introspects the token
- * and determines if it matches any configured adapter credentials
- * (biketag, imgur, aws, sanity) within this BikeTagClient instance.
- *
- * Behavior:
- * -----------
- * - If the provided `authorization` matches the configured biketag clientToken,
- *   returns the biketag adapter credentials.
- * - If it matches an imgur, aws, or sanity token, returns those credentials.
- * - If no match is found or if `authorization` is not provided, returns an empty object (`{}`).
- *
- * Notes:
- * -----------
- * - A player-id request forces renewal. A matching expired JWT is renewed too.
- * - This utility serves primarily as a way to inspect "What does this token map to?"
- *
- * @param client - The BikeTagClient instance holding current adapter configurations.
- * @param authorization - The authorization token to introspect.
- * @returns PartialBikeTagConfiguration containing the matched adapter credentials
- *          or `{}` if no match is found.
- */
+/** Explicit player requests force renewal. A matching token may also need renewal. */
 export async function getClaims(
   client: BikeTagClient,
   authorization?: string
@@ -151,7 +134,11 @@ export async function getClaims(
     p_id?: string,
     forceNew = false
   ): Promise<string | null> => {
-    if (!forceNew && token && !isJwtExpired(token)) {
+    if (
+      !forceNew &&
+      token &&
+      isUsableToken(token, config.biketag?.clientPlayerId)
+    ) {
       return token
     } else if (clientKey) {
       return await retrieveBiketagJwt(client, clientKey, p_id)
