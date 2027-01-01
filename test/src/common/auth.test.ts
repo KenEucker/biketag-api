@@ -137,3 +137,32 @@ describe('BikeTag credential renewal', () => {
     expect(authorize).not.toHaveBeenCalled()
   })
 })
+
+describe('player access tokens', () => {
+  test('only requests fresh proof when authorizing a player, including on a copied client', async () => {
+    const { client, authorize } = setup()
+    const getPlayerAccessToken = vi.fn(async () => 'login')
+    client.config({ biketag: { getPlayerAccessToken } })
+    await getAuthorizationHeader(client)
+    expect(getPlayerAccessToken).not.toHaveBeenCalled()
+    await client.fetchCredentials('player-id rider')
+    expect(authorize.mock.calls[1][0].headers.Authorization).toBe(
+      'Bearer login'
+    )
+    await getAuthorizationHeader(client)
+    expect(getPlayerAccessToken).toHaveBeenCalledTimes(1)
+    const copy = new BikeTagClient(client.config())
+    copy.config({ biketag: { clientToken: token(undefined, 1) } })
+    getPlayerAccessToken.mockResolvedValueOnce('renewed')
+    const request = vi
+      .spyOn(copy, 'plainRequest')
+      .mockResolvedValue({ data: token('rider') } as any)
+    expect(await getAuthorizationHeader(copy)).toBe(
+      'JWT ' + copy.config().biketag.clientToken
+    )
+    expect(getPlayerAccessToken).toHaveBeenLastCalledWith('rider')
+    expect(request.mock.calls[0][0].headers.Authorization).toBe(
+      'Bearer renewed'
+    )
+  })
+})

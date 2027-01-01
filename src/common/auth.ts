@@ -90,10 +90,16 @@ export const retrieveBiketagJwt = async (
     grant_type: 'biketag_origin_assertion',
   }
 
+  const headers: Record<string, string> = { 'Content-Type': 'application/json' }
+  if (playerId && config.biketag?.getPlayerAccessToken) {
+    const accessToken = await config.biketag.getPlayerAccessToken(playerId)
+    if (accessToken) headers.Authorization = `Bearer ${accessToken}`
+  }
+
   const response = await client.plainRequest({
     url: getApiUrl(config.biketag?.host, AUTHORIZE_ENDPOINT),
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers,
     data: authorizePayload,
   })
 

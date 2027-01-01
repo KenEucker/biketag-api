@@ -61,6 +61,8 @@ export interface ClientKey {
 export interface BikeTagCredentials extends ClientKey, CommonData {
   /** Expected player for renewal, supplied by the app. Never proof of identity. */
   clientPlayerId?: string
+  /** Optional bearer proof for the player, requested only when issuing a BikeTag JWT. */
+  getPlayerAccessToken?: (playerId: string) => Promise<string | undefined>
 }
 
 export type Credentials = Partial<BikeTagCredentials> &
