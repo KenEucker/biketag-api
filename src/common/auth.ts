@@ -9,7 +9,7 @@ const decodeJwtPayload = (token: string): any => {
   if (parts.length !== 3) return null
 
   try {
-    const base64 = parts[1]
+    const base64 = parts[1].replace(/-/g, '+').replace(/_/g, '/')
     const payload = JSON.parse(
       typeof window !== 'undefined'
         ? atob(base64)
@@ -73,9 +73,13 @@ export const retrieveBiketagJwt = async (
   const origin = stripFirstSubdomain(baseHost)
 
   const clientAssertion = clientAssertionOverride || config.biketag?.clientKey
+  const previousToken = config.biketag?.clientToken
+  const previousPlayer = previousToken && decodeJwtPayload(previousToken)?.p_id
 
   const authorizePayload = {
-    p_id: clientPlayerId,
+    p_id:
+      clientPlayerId ??
+      (typeof previousPlayer === 'string' ? previousPlayer : undefined),
     client_id: origin,
     client_assertion: clientAssertion,
     grant_type: 'biketag_origin_assertion',
@@ -94,9 +98,13 @@ export const retrieveBiketagJwt = async (
 
   const clientToken = response.data
 
-  client.config({
-    biketag: { clientToken },
-  })
+  // A background renewal can finish after an explicit player login.
+  if (
+    clientPlayerId !== undefined ||
+    client.config().biketag?.clientToken === previousToken
+  ) {
+    client.config({ biketag: { clientToken } })
+  }
 
   return clientToken
 }
@@ -119,7 +127,7 @@ export const retrieveBiketagJwt = async (
  *
  * Notes:
  * -----------
- * - This function does NOT proactively obtain new credentials
+ * - A player-id request forces renewal. A matching expired JWT is renewed too.
  * - This utility serves primarily as a way to inspect "What does this token map to?"
  *
  * @param client - The BikeTagClient instance holding current adapter configurations.
