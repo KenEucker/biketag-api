@@ -300,6 +300,7 @@ export const createBikeTagCredentials = (
     clientKey: credentials.clientKey?.length
       ? credentials.clientKey
       : defaults.clientKey,
+    clientPlayerId: credentials.clientPlayerId ?? defaults.clientPlayerId,
     clientToken: credentials.clientToken?.length
       ? credentials.clientToken
       : defaults.clientToken,

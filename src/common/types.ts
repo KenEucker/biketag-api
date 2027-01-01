@@ -58,7 +58,10 @@ export interface ClientKey {
   clientToken: string
 }
 
-export interface BikeTagCredentials extends ClientKey, CommonData {}
+export interface BikeTagCredentials extends ClientKey, CommonData {
+  /** Expected player for renewal, supplied by the app. Never proof of identity. */
+  clientPlayerId?: string
+}
 
 export type Credentials = Partial<BikeTagCredentials> &
   Partial<SanityCredentials> &

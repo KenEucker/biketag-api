@@ -1,4 +1,5 @@
 import { BikeTagClient } from '../client'
+import { isUsableToken } from '../common/auth'
 import { TOKEN_ENDPOINT } from '../common/endpoints'
 import { AvailableApis, HttpStatusCode } from '../common/enums'
 import { fetchSignedUrlPayload } from '../common/payloads'
@@ -13,8 +14,16 @@ export async function fetchSignedUrl(
     error,
     success = false
 
+  const { clientPlayerId, clientToken } = client.config().biketag ?? {}
   if (!payload.key) {
     error = 'Missing key for signed URL request'
+  } else if (
+    !payload.p_id?.trim() ||
+    (clientPlayerId !== undefined
+      ? clientPlayerId !== payload.p_id
+      : !clientToken || !isUsableToken(clientToken, payload.p_id))
+  ) {
+    error = 'Missing or mismatched BikeTag player credentials'
   } else {
     const opts = {
       url: getApiUrl(payload.host, TOKEN_ENDPOINT, payload.game),
