@@ -117,7 +117,37 @@ export const retrieveBiketagJwt = async (
   return clientToken
 }
 
-/** Explicit player requests force renewal. A matching token may also need renewal. */
+/**
+ * getClaims
+ *
+ * Purpose:
+ * -----------
+ * Resolve an authorization value to credentials for one of this client's
+ * configured adapters (BikeTag, Imgur, AWS, or Sanity).
+ *
+ * Behavior:
+ * -----------
+ * - With a client key, `player-id <id>` sets the expected player and requests
+ *   a fresh BikeTag JWT even when the cached token is still usable.
+ * - If the value matches the configured BikeTag JWT, reuse it when unexpired
+ *   and consistent with the expected player. Otherwise, use the client key
+ *   to renew it for the configured player, if any.
+ * - Matching Imgur, AWS, or Sanity credentials are returned without renewal.
+ *
+ * Notes:
+ * -----------
+ * - Renewal can update the client's cached token. The expected player ID
+ *   comes from the application and is never inferred from an expired JWT.
+ * - Local token checks guide cache reuse. The server verifies authentication.
+ *
+ * @param client - The BikeTag client holding the adapter credentials.
+ * @param authorization - A credential to match or a `player-id <id>` request.
+ * @returns The BikeTag client token or the matching adapter configuration.
+ *   Returns `{}` for missing or unmatched input or when renewal needs a
+ *   client key that is unavailable.
+ * @throws If a player ID is blank during renewal, the request fails, the
+ *   player changes during renewal, or the response lacks a usable player JWT.
+ */
 export async function getClaims(
   client: BikeTagClient,
   authorization?: string
