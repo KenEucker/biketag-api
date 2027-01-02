@@ -187,6 +187,55 @@ describe('game context', () => {
     )
 
     expect(client.getDefaultDataSource('getTags')).toBe(AvailableApis.aws)
+    expect(client.getDefaultDataSource('deleteTag')).toBe(AvailableApis.aws)
+  })
+
+  test('routes browser tag deletion through the authenticated BikeTag API', async () => {
+    const playerId = 'player-id'
+    const token = `header.${Buffer.from(
+      JSON.stringify({ p_id: playerId, exp: Math.floor(Date.now() / 1000) + 600 })
+    ).toString('base64url')}.signature`
+    const client = new TestBikeTagClient({
+      game: 'test',
+      host: 'https://test.biketag.dev/api',
+      accessKeyId: 'aws-key',
+      secretAccessKey: 'aws-secret',
+      region: 'nyc3',
+      clientToken: token,
+    })
+    client.setGameContext(
+      game({ awsRegion: 'nyc3', settings: { 'data::aws': 'true' } })
+    )
+    const send = vi
+      .spyOn(client['awsClient']!, 'send')
+      .mockRejectedValue(new Error('Unexpected AWS request'))
+    const request = vi.fn(async (config) => ({
+      status: 200,
+      statusText: 'OK',
+      data: [true],
+      headers: {},
+      config,
+    }))
+    client['fetcher'].defaults.adapter = request
+
+    vi.stubGlobal('window', {})
+    try {
+      const payload = { playerId, tagnumber: 10, foundPlayer: 'Finder' }
+      const response = await client.deleteTag({ ...payload })
+
+      expect(response.success).toBe(true)
+      expect(response.source).toBe(AvailableApis.biketag)
+      expect(send).not.toHaveBeenCalled()
+      expect(request).toHaveBeenCalledOnce()
+      const config = request.mock.calls[0][0]
+      expect(config.url).toBe('https://test.biketag.dev/api/delete')
+      expect(config.method).toBe('post')
+      expect(config.headers.get('authorization')).toBe(`JWT ${token}`)
+      expect(JSON.parse(config.data)).toMatchObject(payload)
+      expect(client.getDefaultDataSource('getTags')).toBe(AvailableApis.aws)
+    } finally {
+      vi.unstubAllGlobals()
+    }
   })
 
   test('uses the BikeTag API when an Imgur game has no Imgur credentials', () => {

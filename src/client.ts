@@ -398,6 +398,11 @@ export class BikeTagClient {
    * @returns The most appropriate API source or null if none are available
    */
   protected getMostAvailableClient(method?: string): AvailableApis {
+    // Browser deletion must use the authenticated BikeTag endpoint.
+    if (method === 'deleteTag' && typeof window !== 'undefined') {
+      return AvailableApis.biketag
+    }
+
     // Prefer Sanity for game metadata when its client is configured.
     if ((method === 'getGame' || method === 'getAllGames') &&
         this.sanityClient && (!method || !!sanityApi[method])) {
