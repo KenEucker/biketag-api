@@ -1194,9 +1194,6 @@ export const updateStoredTagMetadata = (client: S3Client, patch: Patch) =>
       const url = original[`${side}ImageUrl`]
       if (!url) throw new Error(`Tag #${patch.tagnumber} has no ${side} image`)
       const key = imageKey(url, patch.game, patch.tagnumber, side)
-      const head = await client.send(new HeadObjectCommand({ Bucket: bucket, Key: key }))
-      const previous = head.Metadata?.data
-        ? JSON.parse(decodeMetadataValue(head.Metadata.data)) : {}
       const fieldsToSave = side === 'mystery'
         ? { t: updated.tagnumber, p: updated.playerId, mp: updated.mysteryPlayer,
             mt: updated.mysteryTime, h: updated.hint, d: updated.discussionUrl,
@@ -1204,14 +1201,27 @@ export const updateStoredTagMetadata = (client: S3Client, patch: Patch) =>
         : { t: updated.tagnumber, p: updated.playerId, fp: updated.foundPlayer,
             ft: updated.foundTime, fl: updated.foundLocation, g: updated.gps,
             c: updated.confirmedBoundary }
-      await client.send(new CopyObjectCommand({
-        Bucket: bucket, Key: key, CopySource: `${bucket}/${key}`,
-        MetadataDirective: 'REPLACE', ACL: 'public-read',
-        Metadata: { ...head.Metadata, data: encodeMetadataValue(JSON.stringify({ ...previous, ...fieldsToSave })) },
-        ContentType: head.ContentType, CacheControl: head.CacheControl,
-        ContentDisposition: head.ContentDisposition, ContentEncoding: head.ContentEncoding,
-        ContentLanguage: head.ContentLanguage, Expires: head.Expires,
-      }))
+      const base = key.replace(/\.[^.]+$/, '')
+      for (const imageKey of [key, `${base}_small.webp`, `${base}_medium.webp`]) {
+        let head
+        try {
+          head = await client.send(new HeadObjectCommand({ Bucket: bucket, Key: imageKey }))
+        } catch (error: any) {
+          if (imageKey !== key && (error?.name === 'NotFound' || error?.name === 'NoSuchKey' ||
+            error?.$metadata?.httpStatusCode === 404)) continue
+          throw error
+        }
+        const previous = head.Metadata?.data
+          ? JSON.parse(decodeMetadataValue(head.Metadata.data)) : {}
+        await client.send(new CopyObjectCommand({
+          Bucket: bucket, Key: imageKey, CopySource: `${bucket}/${imageKey}`,
+          MetadataDirective: 'REPLACE', ACL: 'public-read',
+          Metadata: { ...head.Metadata, data: encodeMetadataValue(JSON.stringify({ ...previous, ...fieldsToSave })) },
+          ContentType: head.ContentType, CacheControl: head.CacheControl,
+          ContentDisposition: head.ContentDisposition, ContentEncoding: head.ContentEncoding,
+          ContentLanguage: head.ContentLanguage, Expires: head.Expires,
+        }))
+      }
     }
     return changes
   })

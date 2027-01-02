@@ -164,6 +164,27 @@ describe('AWS historical index pages', () => {
     expect(send.mock.calls.filter(([c]) => c instanceof CopyObjectCommand)).toHaveLength(1)
   })
 
+  test('metadata edits also update existing resized variants without creating missing ones', async () => {
+    const current = {
+      ...tag(17), hint: 'old',
+      mysteryImageUrl: 'https://test-biketag.sfo2.cdn.digitaloceanspaces.com/main/test-tag-17--mystery.webp',
+    } as Tag
+    const { client, send } = clientWithObjects({
+      'main/index.json': [current], 'main/index-0.json': current,
+      'main/test-tag-17--mystery.webp': current,
+      'main/test-tag-17--mystery_small.webp': current,
+    })
+    const result = await updateStoredTagMetadata(client, { game: 'test', tagnumber: 17, hint: 'new' })
+    expect(result.success).toBe(true)
+    const copies = send.mock.calls.filter(([cmd]) => cmd instanceof CopyObjectCommand)
+    expect(copies.map(([cmd]) => cmd.input.Key)).toEqual([
+      'main/test-tag-17--mystery.webp', 'main/test-tag-17--mystery_small.webp',
+    ])
+    for (const [cmd] of copies) {
+      expect(JSON.parse(Buffer.from(cmd.input.Metadata.data, 'base64').toString()).h).toBe('new')
+    }
+  })
+
   test('found metadata edit touches only the found image and preserves mystery fields', async () => {
     const original = {
       ...tag(88),
